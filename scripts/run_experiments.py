@@ -23,8 +23,11 @@ Choose k and the CERTIFY limit on two-room maps:
 A Moving AI benchmark map:
 
     python3 scripts/run_experiments.py --map movingai \
-        --map-file maps/random-32-32-20.map --scen-file maps/random-32-32-20-random-1.scen \
+        --map-file maps/random-32-32-20.map --scen-file 'maps/random-32-32-20-random-{i}.scen' \
         --agents 20 40 60 --k 4 --time 10 --seeds 5 --out results/random32.csv
+
+"{i}" in --scen-file is replaced by the seed number plus one, so every seed
+uses a different scenario file (the benchmark has files 1 to 25 per map).
 """
 
 from __future__ import annotations
@@ -133,8 +136,12 @@ def main() -> None:
             for n in args.agents:
                 for seed in range(args.seeds):
                     try:
-                        inst = make_instance(grid, n, seed, horizon=args.horizon, **place)
-                    except ValueError as exc:
+                        opts = dict(place)
+                        if opts.get("scen_file"):
+                            # "{i}" in the path picks a different scenario file per seed.
+                            opts["scen_file"] = opts["scen_file"].replace("{i}", str(seed + 1))
+                        inst = make_instance(grid, n, seed, horizon=args.horizon, **opts)
+                    except (ValueError, OSError) as exc:
                         print(f"{label} {congestion} n={n} seed={seed}: skipped ({exc})")
                         continue
                     first = initial_plan(inst, seed, args.initial)

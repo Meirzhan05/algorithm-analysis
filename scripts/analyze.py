@@ -157,7 +157,8 @@ def load_runs(paths: list[Path]) -> tuple[dict, list[int], list[str]]:
                     if value is not None:
                         row["pct"][pct] = value
                 key = (
-                    rec["map"], int(rec["congestion"]), int(rec["n"]), int(rec["seed"]),
+                    # Benchmark maps have no congestion value; they use 0.
+                    rec["map"], int(rec["congestion"] or 0), int(rec["n"]), int(rec["seed"]),
                     int(rec["k"]), variant_name(rec["mode"], limit),
                 )
             except (KeyError, ValueError):

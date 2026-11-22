@@ -44,6 +44,14 @@ Experiment runner (see `--help` for all options):
 python3 scripts/run_experiments.py --widths 1 2 3 --agents 8 16 --k 2 4 8 --certify-limit 500 2000 --time 5 --seeds 5 --out results/tuning.csv
 ```
 
+Moving AI benchmark maps are not in git. Download the map and the random scenarios from
+https://movingai.com/benchmarks/mapf/index.html and unpack them into `maps/`. `{i}` in
+`--scen-file` gives every seed its own scenario file:
+
+```bash
+python3 scripts/run_experiments.py --map movingai --map-file maps/room-32-32-4.map --scen-file 'maps/room-32-32-4-random-{i}.scen' --agents 30 60 90 --k 2 4 --certify-limit 8000 --time 5 --seeds 20 --initial pibt --out results/bench/room-32-32-4.csv
+```
+
 Viewer (then open http://127.0.0.1:8765):
 
 ```bash
