@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import random
 import time
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from enum import Enum
 
@@ -131,8 +132,18 @@ def run_lns(
     search_expansion_limit: int | None = None,
     certify_expansion_limit: int | None = None,
     seed: int = 0,
+    on_event: Callable[[dict], None] | None = None,
 ) -> tuple[list[Path], Stats]:
-    """Improve ``initial_paths`` (P0); returns the final plan and statistics."""
+    """Improve ``initial_paths`` (P0); returns the final plan and statistics.
+
+    If ``on_event`` is given, it is called once per attempt with a dict that
+    describes the attempt: ``attempt``, ``time``, ``group`` (priority order),
+    ``old_cost``, ``lower_bound`` (L0), ``outcome`` (``dist_skip``,
+    ``certify_reject``, ``repair_failed``, ``not_better`` or ``accepted``),
+    ``total_cost`` after the attempt, and for repairs ``new_cost`` and, when
+    accepted, ``new_paths``. It is for tracing and visualisation only; timed
+    experiments should leave it unset.
+    """
     mode = Mode(mode)
     instance.check_inputs()
     errors = validate(instance, initial_paths)
@@ -155,6 +166,14 @@ def run_lns(
     stats = Stats(initial_cost=sum(costs))
     stats.cost_trace.append((0.0, stats.initial_cost))
 
+    def emit(outcome: str, group: list[int], old: int, lower: float, **extra) -> None:
+        if on_event is not None:
+            on_event({
+                "attempt": stats.attempts, "time": time.perf_counter() - t0,
+                "group": list(group), "old_cost": old, "lower_bound": lower,
+                "outcome": outcome, "total_cost": sum(costs), **extra,
+            })
+
     for _ in range(max_attempts):
         if deadline is not None and time.perf_counter() >= deadline:
             break
@@ -165,6 +184,7 @@ def run_lns(
 
         if mode is not Mode.BASE and lower >= old:
             stats.dist_skips += 1
+            emit("dist_skip", group, old, lower)
             continue
 
         res = build_reservations(paths, set(group), instance.horizon)
@@ -175,6 +195,7 @@ def run_lns(
             stats.time_certify += time.perf_counter() - tc
             if cert is Certificate.REJECT:
                 stats.certify_rejects += 1
+                emit("certify_reject", group, old, lower)
                 continue
             if cert is Certificate.UNKNOWN:
                 stats.certify_unknown += 1
@@ -185,11 +206,13 @@ def run_lns(
         stats.time_repair += time.perf_counter() - tr
         if new_paths is None:
             stats.repairs_failed += 1
+            emit("repair_failed", group, old, lower)
             continue
 
         new_cost = sum(path_cost(p, goals[i]) for i, p in new_paths.items())
         if new_cost >= old:
             stats.repairs_not_better += 1
+            emit("not_better", group, old, lower, new_cost=new_cost)
             continue
         candidate = list(paths)
         for i, p in new_paths.items():
@@ -202,6 +225,7 @@ def run_lns(
             costs[i] = path_cost(p, goals[i])
         stats.accepted += 1
         stats.cost_trace.append((time.perf_counter() - t0, sum(costs)))
+        emit("accepted", group, old, lower, new_cost=new_cost, new_paths=new_paths)
 
     stats.time_total = time.perf_counter() - t0
     stats.final_cost = total_cost(paths, goals)

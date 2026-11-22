@@ -1,0 +1,642 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MAPF-LNS Viewer</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@500;600&display=swap" rel="stylesheet">
+<style>
+:root{
+  /* a warehouse floor in daylight */
+  --concrete:#e4e7e2; --slab:#f7f8f5; --joint:#d3d8d2; --rack:#2e4250; --ink:#1c2932;
+  --muted:#56646d; --rule:#b9c1bd; --tape:#f2b50b; --tape-deep:#d99c00; --on-tape:#1c2932;
+  --warn:#b03a26;
+  /* attempt results */
+  --o-A:#1b8a57; --o-N:#cdbf99; --o-F:#8f7d52; --o-C:#3d6f9e; --o-D:#9db7c9;
+  /* variants in the chart */
+  --base:#6b7780; --dist:#2c7fb8; --res:#7a4fb5;
+  --text:"Barlow",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --display:"Barlow Condensed","Barlow",system-ui,sans-serif;
+}
+@media (prefers-color-scheme: dark){
+  :root{
+    /* the same floor on the night shift */
+    --concrete:#1a2228; --slab:#28333b; --joint:#34414a; --rack:#0e1418; --ink:#e9edea;
+    --muted:#a3b0b6; --rule:#3d4b54; --tape:#f2b50b; --tape-deep:#ffc933; --on-tape:#1c2932;
+    --warn:#ff8f7a;
+    --o-A:#3fc487; --o-N:#857b60; --o-F:#c2ad78; --o-C:#5f97cc; --o-D:#4d6474;
+    --base:#a9b4bb; --dist:#62b0e6; --res:#b594ee;
+  }
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--concrete);color:var(--ink);font:400 15px/1.45 var(--text)}
+:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+
+.top{display:flex;gap:24px;align-items:flex-end;justify-content:space-between;flex-wrap:wrap;
+  padding:18px 28px 14px;border-bottom:2px solid var(--ink)}
+.top h1{font:600 30px/1 var(--display);margin:0 0 6px;letter-spacing:.005em}
+.top p{margin:0;color:var(--muted);max-width:62ch}
+#msg{color:var(--ink);font-weight:500;max-width:44ch;text-align:right}
+#msg.err{color:var(--warn)}
+
+.work{display:grid;grid-template-columns:236px minmax(0,1fr) 330px;gap:0 28px;padding:20px 28px 40px;
+  align-items:start}
+h2{font:600 19px/1.15 var(--display);margin:0 0 10px}
+
+/* ---- settings rail ---- */
+.setup fieldset{border:0;padding:0;margin:0 0 20px;min-width:0}
+.setup legend{font:600 19px/1.15 var(--display);padding:0;margin-bottom:6px}
+.setup label{display:block;font-size:13px;font-weight:500;color:var(--muted);margin:8px 0 3px}
+.setup input[type=number],.setup select,#speed{width:100%;padding:6px 8px;border:1px solid var(--rule);
+  border-radius:3px;background:var(--slab);color:var(--ink);font:500 15px/1.2 var(--text);
+  font-variant-numeric:tabular-nums}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.setup label.tick,label.tick{display:flex;gap:8px;align-items:center;margin:10px 0 0;font-size:14px;
+  color:var(--ink);font-weight:400}
+.tick input{margin:0;accent-color:var(--rack)}
+.note{font-size:13px;color:var(--muted);margin:6px 0 0}
+#run{width:100%;padding:11px 12px;border:0;border-radius:3px;background:var(--tape);color:var(--on-tape);
+  font:600 16px/1 var(--text);cursor:pointer}
+#run:hover{background:var(--tape-deep)}
+#run:disabled{opacity:.55;cursor:default}
+
+/* ---- the floor ---- */
+.floor{min-width:0}
+#canvasWrap{overflow:auto;background:var(--rack);padding:10px;display:flex;justify-content:center}
+#cv{display:block;max-width:none}
+.transport{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:12px 0 0}
+.transport input[type=range]{flex:1;min-width:120px;accent-color:var(--rack)}
+.transport output{font-variant-numeric:tabular-nums;color:var(--muted);min-width:9em;font-size:14px}
+#speed{width:auto}
+button.plain{font:500 14px/1 var(--text);padding:7px 11px;border:1px solid var(--rule);border-radius:3px;
+  background:var(--slab);color:var(--ink);cursor:pointer}
+button.plain:hover{border-color:var(--ink)}
+#play{min-width:4.6em}
+
+.strips{margin-top:26px;border-top:1px solid var(--rule);padding-top:16px}
+.stripsHead{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:6px}
+.stripsHead h2{margin:0 auto 0 0}
+.strip{display:grid;grid-template-columns:62px minmax(0,1fr) 4.2em;gap:10px;align-items:end;margin-top:10px}
+.strip button{font:600 15px/1 var(--text);padding:8px 0;border:1px solid var(--rule);border-radius:3px;
+  background:transparent;color:var(--ink);cursor:pointer}
+.strip button[aria-pressed=true]{background:var(--ink);color:var(--concrete);border-color:var(--ink)}
+.strip canvas{display:block;width:100%;height:34px;cursor:pointer;touch-action:none}
+.strip .end{font:600 20px/1 var(--display);font-variant-numeric:tabular-nums;text-align:right;padding-bottom:5px}
+.key{display:flex;flex-wrap:wrap;gap:6px 18px;margin:14px 0 0;padding:0;list-style:none;font-size:13px;color:var(--muted)}
+.key i{display:inline-block;width:9px;margin-right:6px;vertical-align:baseline}
+
+/* ---- inspector ---- */
+.inspect{min-width:0}
+.inspect > div + div{margin-top:24px;border-top:1px solid var(--rule);padding-top:16px}
+#attempt{min-height:11.5em}
+#attempt .lead{font:600 23px/1.15 var(--display);margin:0 0 10px}
+.chips{display:flex;flex-wrap:wrap;gap:4px;margin:4px 0 12px}
+.chip{display:inline-flex;align-items:center;justify-content:center;min-width:24px;height:24px;padding:0 6px;
+  border-radius:12px;color:#fff;font-size:13px;font-weight:600;font-variant-numeric:tabular-nums}
+.figures{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:0 0 10px}
+.figures div{border-left:3px solid var(--rule);padding-left:8px}
+.figures dt{font-size:13px;color:var(--muted)}
+.figures dd{margin:0;font:600 24px/1.1 var(--display);font-variant-numeric:tabular-nums}
+.figures .was{font-size:15px;color:var(--muted);text-decoration:line-through;margin-right:5px}
+#attempt p{margin:0 0 6px}
+.axis{display:flex;gap:12px;font-size:13px;color:var(--muted);margin-bottom:4px;align-items:center}
+.axis label{display:inline-flex;gap:5px;align-items:center;color:var(--ink)}
+.axis input{margin:0;accent-color:var(--rack)}
+#chart{display:block;width:100%}
+.lines{display:flex;gap:16px;flex-wrap:wrap;font-size:13px;color:var(--muted);margin-top:6px}
+.lines i{display:inline-block;width:20px;height:0;border-top:3px solid;vertical-align:middle;margin-right:6px}
+table{width:100%;border-collapse:collapse;font-size:14px;font-variant-numeric:tabular-nums}
+th,td{padding:5px 0 5px 8px;text-align:right;border-bottom:1px solid var(--joint)}
+th:first-child,td:first-child{text-align:left;padding-left:0;color:var(--muted);font-weight:400}
+thead th{font-weight:600;border-bottom:1px solid var(--ink)}
+td b{font:600 18px/1 var(--display)}
+
+@media (max-width:1180px){
+  .work{grid-template-columns:236px minmax(0,1fr)}
+  .inspect{grid-column:2;margin-top:28px;border-top:1px solid var(--rule);padding-top:16px}
+}
+@media (max-width:760px){
+  .top{padding:16px 16px 12px} #msg{text-align:left}
+  .work{grid-template-columns:minmax(0,1fr);padding:16px 16px 32px}
+  .setup{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:0 20px;
+    margin-bottom:20px;border-bottom:1px solid var(--rule);padding-bottom:20px}
+  .setup #run{align-self:end;grid-column:1 / -1}
+  .inspect{grid-column:1}
+}
+</style>
+</head>
+<body>
+<header class="top">
+  <div>
+    <h1>MAPF-LNS viewer</h1>
+    <p>Three variants plan the same robots on the same floor. Replay their attempts to see where screening saves work.</p>
+  </div>
+  <p id="msg" role="status"></p>
+</header>
+
+<div class="work">
+  <form class="setup" id="setup" onsubmit="return false">
+    <fieldset>
+      <legend>Floor</legend>
+      <label for="kind">Layout</label>
+      <select id="kind">
+        <option value="bottleneck">Two rooms and a corridor</option>
+        <option value="random">Random obstacles</option>
+      </select>
+      <div id="bnFields">
+        <div class="pair">
+          <div><label for="room_w">Room width</label><input id="room_w" type="number" min="2" max="30" value="6"></div>
+          <div><label for="room_h">Room height</label><input id="room_h" type="number" min="1" max="40" value="7"></div>
+        </div>
+        <div class="pair">
+          <div><label for="corridor_len">Corridor length</label><input id="corridor_len" type="number" min="1" max="20" value="6"></div>
+          <div><label for="corridor_width">Corridor width</label><input id="corridor_width" type="number" min="1" max="40" value="1"></div>
+        </div>
+      </div>
+      <div id="rndFields" hidden>
+        <div class="pair">
+          <div><label for="width">Width</label><input id="width" type="number" min="3" max="80" value="16"></div>
+          <div><label for="height">Height</label><input id="height" type="number" min="3" max="80" value="16"></div>
+        </div>
+        <div class="pair">
+          <div><label for="obstacle_pct">Obstacles (%)</label><input id="obstacle_pct" type="number" min="0" max="60" value="12"></div>
+          <div><label for="map_seed">Layout seed</label><input id="map_seed" type="number" min="0" value="0"></div>
+        </div>
+      </div>
+      <label class="tick"><input id="edit" type="checkbox"> Edit walls on the floor</label>
+      <p class="note" id="editHint" hidden>Click a cell to add or remove a wall. A new layout setting discards your edits.</p>
+    </fieldset>
+
+    <fieldset>
+      <legend>Robots</legend>
+      <div class="pair">
+        <div><label for="n">How many</label><input id="n" type="number" min="1" max="300" value="12"></div>
+        <div><label for="seed">Seed</label><input id="seed" type="number" min="0" value="0"></div>
+      </div>
+      <label for="placement">Starts and goals</label>
+      <select id="placement">
+        <option value="sides">Start left, goal right</option>
+        <option value="random">Random cells</option>
+      </select>
+      <label for="initial">First plan</label>
+      <select id="initial">
+        <option value="auto">Automatic</option>
+        <option value="pp">One robot at a time (short routes)</option>
+        <option value="pibt">PIBT (works on crowded floors)</option>
+      </select>
+    </fieldset>
+
+    <fieldset>
+      <legend>Algorithm</legend>
+      <div class="pair">
+        <div><label for="k">Group size k</label><input id="k" type="number" min="1" max="300" value="4"></div>
+        <div><label for="certify_limit">CERTIFY limit</label><input id="certify_limit" type="number" min="1" value="2000"></div>
+      </div>
+      <div class="pair">
+        <div><label for="budget_type">Stop after</label>
+          <select id="budget_type"><option value="attempts">Attempts</option><option value="time">Seconds</option></select></div>
+        <div><label for="budget_value">Amount</label><input id="budget_value" type="number" min="0.05" step="any" value="300"></div>
+      </div>
+    </fieldset>
+    <button id="run" type="button">Run all three variants</button>
+  </form>
+
+  <main class="floor">
+    <div id="canvasWrap"><canvas id="cv" width="600" height="300" aria-label="Floor with robots, goals and routes"></canvas></div>
+    <div class="transport">
+      <button class="plain" id="play" type="button">Play</button>
+      <input id="tSlider" type="range" min="0" max="1" step="0.01" value="0" aria-label="Timestep">
+      <output id="tLab">timestep 0</output>
+      <select id="speed" aria-label="Playback speed">
+        <option value="2">Slow</option><option value="5" selected>Normal</option><option value="12">Fast</option>
+      </select>
+    </div>
+    <label class="tick"><input id="allRoutes" type="checkbox"> Show every robot's route</label>
+
+    <section class="strips" aria-label="Attempts of each variant">
+      <div class="stripsHead">
+        <h2>Attempts</h2>
+        <button class="plain" id="prevChange" type="button">Previous improvement</button>
+        <button class="plain" id="prev" type="button" aria-label="Previous attempt">&#9664;</button>
+        <button class="plain" id="next" type="button" aria-label="Next attempt">&#9654;</button>
+        <button class="plain" id="nextChange" type="button">Next improvement</button>
+      </div>
+      <p class="note" style="margin:0">One mark per attempt. A tall mark is a repair that ran. A short mark is an attempt that screening removed. Click a strip to inspect an attempt. The number on the right is the final cost.</p>
+      <div class="strip"><button type="button" data-m="BASE" aria-pressed="false">BASE</button><canvas id="rbBASE" tabindex="0" role="slider" aria-label="BASE attempts"></canvas><span class="end" id="endBASE"></span></div>
+      <div class="strip"><button type="button" data-m="DIST" aria-pressed="false">DIST</button><canvas id="rbDIST" tabindex="0" role="slider" aria-label="DIST attempts"></canvas><span class="end" id="endDIST"></span></div>
+      <div class="strip"><button type="button" data-m="RES" aria-pressed="true">RES</button><canvas id="rbRES" tabindex="0" role="slider" aria-label="RES attempts"></canvas><span class="end" id="endRES"></span></div>
+      <ul class="key">
+        <li><i style="height:14px;background:var(--o-A)"></i>Improved the plan</li>
+        <li><i style="height:10px;background:var(--o-N)"></i>Repair ran, no gain</li>
+        <li><i style="height:10px;background:var(--o-F)"></i>Repair found no routes</li>
+        <li><i style="height:5px;background:var(--o-C)"></i>Rejected by CERTIFY</li>
+        <li><i style="height:5px;background:var(--o-D)"></i>Skipped by the distance test</li>
+      </ul>
+      <label class="tick"><input id="auto" type="checkbox"> Step through the attempts automatically</label>
+    </section>
+  </main>
+
+  <aside class="inspect">
+    <div id="attempt" aria-live="polite"></div>
+    <div>
+      <h2>Total cost during the run</h2>
+      <div class="axis">Along the bottom:
+        <label><input type="radio" name="xaxis" value="attempts" checked> attempts</label>
+        <label><input type="radio" name="xaxis" value="time"> seconds</label>
+      </div>
+      <canvas id="chart" width="330" height="200" aria-label="Total cost of each variant during the run"></canvas>
+      <div class="lines">
+        <span><i style="border-color:var(--base)"></i>BASE</span>
+        <span><i style="border-color:var(--dist);border-top-style:dashed"></i>DIST</span>
+        <span><i style="border-color:var(--res);border-top-style:dotted"></i>RES</span>
+      </div>
+      <p class="note">Lower is better. Equal lines lie on top of each other.</p>
+    </div>
+    <div>
+      <h2>Results</h2>
+      <table id="stats"><thead><tr><th></th><th>BASE</th><th>DIST</th><th>RES</th></tr></thead><tbody></tbody></table>
+    </div>
+  </aside>
+</div>
+
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const MODES = ["BASE", "DIST", "RES"];
+const S = { rows: null, edited: false, data: null, mode: "RES", attempt: 0, t: 0,
+            playing: false, xAxis: "attempts", plan: null, prev: null, ev: null, cell: 20 };
+const css = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+const robotColor = i => `hsl(${(i * 137.508) % 360} 62% 44%)`;
+const num = id => Number($(id).value);
+
+function mapSpec() {
+  if ($("kind").value === "bottleneck")
+    return { kind: "bottleneck", room_w: num("room_w"), room_h: num("room_h"),
+             corridor_len: num("corridor_len"), corridor_width: num("corridor_width") };
+  return { kind: "random", width: num("width"), height: num("height"),
+           obstacle_prob: num("obstacle_pct") / 100, map_seed: num("map_seed") };
+}
+async function post(url, body) {
+  const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" },
+                               body: JSON.stringify(body) });
+  const j = await r.json();
+  if (!r.ok) throw new Error(j.error || "The request failed.");
+  return j;
+}
+function say(text, err) { $("msg").textContent = text; $("msg").className = err ? "err" : ""; }
+
+async function refreshMap() {
+  try {
+    const j = await post("/api/map", { map: mapSpec() });
+    S.rows = j.rows; S.edited = false; S.data = null; resetView();
+    say(`New floor with ${j.free_cells} free cells. Run the variants to plan on it.`);
+  } catch (e) { say(e.message, true); }
+}
+function resetView() {
+  S.attempt = 0; S.t = 0; S.playing = false; S.plan = S.prev = S.ev = null;
+  $("play").textContent = "Play"; $("auto").checked = false;
+  syncAttempt(); renderStats();
+}
+
+async function run() {
+  $("run").disabled = true; say("Running all three variants...");
+  try {
+    const body = { map: mapSpec(), placement: $("placement").value, n: num("n"), k: num("k"),
+                   seed: num("seed"), initial: $("initial").value, certify_limit: num("certify_limit"),
+                   budget: { type: $("budget_type").value, value: num("budget_value") } };
+    if (S.edited) body.rows = S.rows;
+    const d = await post("/api/run", body);
+    for (const m of MODES) d.runs[m].accepted = d.runs[m].events.filter(e => e.r === "A");
+    S.data = d; S.rows = d.rows; S.attempt = 0; S.t = 0;
+    syncAttempt(); renderStats();
+    const bad = MODES.filter(m => !d.runs[m].stats.valid);
+    const first = d.initial_method === "pibt" ? "PIBT" : "one robot at a time";
+    say(bad.length ? `The final plan of ${bad.join(", ")} has a collision. This is a bug in the planner.`
+                   : `Ran all three variants. Every final plan passed the collision check. First plan: ${first}.`,
+        bad.length > 0);
+  } catch (e) { say(e.message, true); }
+  $("run").disabled = false;
+}
+
+/* ---------- plan reconstruction ---------- */
+function planAt(mode, idx) {
+  const paths = S.data.initial_paths.slice();
+  for (const e of S.data.runs[mode].accepted) {
+    if (e.a > idx) break;
+    for (const i in e.p) paths[+i] = e.p[i];
+  }
+  return paths;
+}
+const eventsOf = mode => S.data ? S.data.runs[mode].events : [];
+const events = () => eventsOf(S.mode);
+function syncAttempt() {
+  const evs = events();
+  S.attempt = Math.max(0, Math.min(S.attempt, evs.length));
+  if (S.data) {
+    S.plan = planAt(S.mode, S.attempt);
+    S.ev = S.attempt > 0 ? evs[S.attempt - 1] : null;
+    S.prev = S.ev && S.ev.r === "A" ? planAt(S.mode, S.attempt - 1) : null;
+    const span = Math.max(1, ...S.plan.map(p => p.length - 1));
+    $("tSlider").max = span; S.t = Math.min(S.t, span);
+  } else { S.plan = S.prev = S.ev = null; $("tSlider").max = 1; S.t = 0; }
+  $("tSlider").value = S.t;
+  for (const m of MODES) {
+    document.querySelector(`.strip button[data-m=${m}]`).setAttribute("aria-pressed", m === S.mode);
+    const cv = $("rb" + m), n = eventsOf(m).length;
+    cv.setAttribute("aria-valuemin", 0); cv.setAttribute("aria-valuemax", n);
+    cv.setAttribute("aria-valuenow", m === S.mode ? S.attempt : 0);
+    $("end" + m).textContent = S.data ? S.data.runs[m].stats.final_cost : "";
+  }
+  renderAttempt(); draw(); drawStrips(); drawChart();
+}
+
+/* ---------- this attempt ---------- */
+const OUTCOME = {
+  D: [a => `The distance test skipped attempt ${a}`, "The distance bound is not below the group cost, so no repair can make this group cheaper. No repair ran."],
+  C: [a => `CERTIFY rejected attempt ${a}`, "No robot in the group has a cheaper route around the other robots. No repair ran."],
+  F: [a => `Attempt ${a} ran a repair that found no routes`, "The repair could not route the whole group, so the plan stays as it was."],
+  N: [a => `Attempt ${a} ran a repair and gained nothing`, "The repair found routes, but they are not cheaper than the current ones."],
+  A: [a => `Attempt ${a} improved the plan`, "Dashed lines are the old routes. Solid lines are the new routes."],
+};
+function renderAttempt() {
+  const box = $("attempt");
+  if (!S.data) {
+    box.innerHTML = `<p class="lead">No plan on this floor yet</p><p>Set the floor and the robots, then run the variants.</p>`;
+    return;
+  }
+  const total = events().length;
+  if (!S.ev) {
+    box.innerHTML = `<p class="lead">The first plan, before any attempt</p>` +
+      `<dl class="figures"><div><dt>Total cost</dt><dd>${S.data.initial_cost}</dd></div>` +
+      `<div><dt>Robots</dt><dd>${S.data.n}</dd></div><div><dt>Attempts by ${S.mode}</dt><dd>${total}</dd></div></dl>` +
+      `<p>Every variant starts from this plan. Click a strip to see what an attempt did.</p>`;
+    return;
+  }
+  const e = S.ev, [lead, why] = OUTCOME[e.r];
+  const chips = e.g.map(i => `<span class="chip" style="background:${robotColor(i)}">${i}</span>`).join("");
+  const group = e.r === "A" ? `<span class="was">${e.o}</span>${e.n}` : e.o;
+  box.innerHTML = `<p class="lead">${lead(e.a)}</p>` +
+    `<p class="note" style="margin:0">${S.mode} chose these robots, in priority order</p><div class="chips">${chips}</div>` +
+    `<dl class="figures"><div><dt>Group cost</dt><dd>${group}</dd></div>` +
+    `<div><dt>Distance bound</dt><dd>${e.l}</dd></div><div><dt>Total cost after</dt><dd>${e.c}</dd></div></dl>` +
+    `<p>${why}</p>`;
+}
+
+/* ---------- the floor ---------- */
+function pos(path, t) {
+  const last = path.length - 1, a = Math.min(Math.floor(t), last), b = Math.min(a + 1, last);
+  return [path[a], path[b], t - Math.floor(t)];
+}
+function draw() {
+  const cv = $("cv"), rows = S.rows;
+  if (!rows) return;
+  const h = rows.length, w = rows[0].length;
+  const availW = Math.max(200, $("canvasWrap").clientWidth - 20);
+  const cell = Math.max(5, Math.min(46, Math.floor(Math.min(availW / w, 520 / h))));
+  S.cell = cell;
+  const dpr = window.devicePixelRatio || 1;
+  cv.width = w * cell * dpr; cv.height = h * cell * dpr;
+  cv.style.width = w * cell + "px"; cv.style.height = h * cell + "px";
+  cv.style.cursor = $("edit").checked ? "crosshair" : "";
+  const g = cv.getContext("2d"); g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const cx = v => (v % w + 0.5) * cell, cy = v => (Math.floor(v / w) + 0.5) * cell;
+  const tape = css("--tape"), ink = css("--on-tape");
+
+  g.fillStyle = css("--joint"); g.fillRect(0, 0, w * cell, h * cell);
+  const slab = css("--slab"), rack = css("--rack");
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    if (rows[y][x] === "@") { g.fillStyle = rack; g.fillRect(x * cell, y * cell, cell, cell); }
+    else { g.fillStyle = slab; g.fillRect(x * cell + 0.5, y * cell + 0.5, cell - 1, cell - 1); }
+  }
+  $("tLab").textContent = S.plan ? `timestep ${Math.floor(S.t)} of ${$("tSlider").max}` : "timestep 0";
+  if (!S.data || !S.plan) return;
+
+  const d = S.data, group = S.ev ? new Set(S.ev.g) : null;
+  const dim = i => group && !group.has(i);
+  const route = (path, color, dashed, alpha) => {
+    g.save(); g.globalAlpha = alpha; g.strokeStyle = color; g.lineWidth = Math.max(1.5, cell * 0.14);
+    g.lineJoin = g.lineCap = "round"; if (dashed) g.setLineDash([cell * 0.22, cell * 0.3]);
+    g.beginPath(); g.moveTo(cx(path[0]), cy(path[0]));
+    for (const v of path) g.lineTo(cx(v), cy(v));
+    g.stroke(); g.restore();
+  };
+  if ($("allRoutes").checked)
+    S.plan.forEach((p, i) => { if (!group || !group.has(i)) route(p, robotColor(i), false, 0.3); });
+  if (group) for (const i of S.ev.g) {
+    if (S.prev) route(S.prev[i], robotColor(i), true, 0.6);
+    route(S.plan[i], robotColor(i), false, 0.92);
+  }
+  d.goals.forEach((v, i) => {          // goals: painted squares on the floor
+    g.save(); g.globalAlpha = dim(i) ? 0.3 : 1; g.strokeStyle = robotColor(i);
+    g.lineWidth = Math.max(1.5, cell * 0.1); const s = cell * 0.62;
+    g.strokeRect(cx(v) - s / 2, cy(v) - s / 2, s, s); g.restore();
+  });
+  S.plan.forEach((p, i) => {           // robots
+    const [a, b, f] = pos(p, S.t);
+    const x = cx(a) + (cx(b) - cx(a)) * f, y = cy(a) + (cy(b) - cy(a)) * f, r = cell * 0.36;
+    g.save(); g.globalAlpha = dim(i) ? 0.32 : 1;
+    if (group && group.has(i)) {       // floor-tape ring around the chosen robots
+      g.beginPath(); g.arc(x, y, r + Math.max(2.5, cell * 0.1), 0, 6.2832); g.fillStyle = tape; g.fill();
+      g.lineWidth = 1; g.strokeStyle = ink; g.stroke();
+    }
+    g.fillStyle = robotColor(i); g.beginPath(); g.arc(x, y, r, 0, 6.2832); g.fill();
+    if (cell >= 17) {
+      g.fillStyle = "#fff"; g.font = `600 ${Math.floor(cell * 0.4)}px Barlow,system-ui,sans-serif`;
+      g.textAlign = "center"; g.textBaseline = "middle"; g.fillText(i, x, y + 0.5);
+    }
+    g.restore();
+  });
+}
+
+/* ---------- attempt strips ---------- */
+const TALL = { A: 1, N: 0.7, F: 0.7, C: 0.3, D: 0.3 };
+function stripScale(cv) {
+  const longest = Math.max(1, ...MODES.map(m => eventsOf(m).length));
+  return (cv.clientWidth || 300) / longest;      // pixels per attempt, shared by the three strips
+}
+function drawStrips() {
+  const color = {}; for (const k in TALL) color[k] = css("--o-" + k);
+  for (const mode of MODES) {
+    const cv = $("rb" + mode), W = cv.clientWidth || 300, H = 34, dpr = window.devicePixelRatio || 1;
+    cv.width = W * dpr; cv.height = H * dpr;
+    const g = cv.getContext("2d"); g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const evs = eventsOf(mode), tw = stripScale(cv), floor = H - 3, top = 3;
+    g.fillStyle = css("--rule"); g.fillRect(0, floor, W, 1);
+    const mark = (x, w, r) => { const hgt = (floor - top) * TALL[r]; g.fillStyle = color[r]; g.fillRect(x, floor - hgt, w, hgt); };
+    if (tw >= 1) {
+      const gap = tw >= 4 ? 1 : 0;
+      for (const e of evs) mark((e.a - 1) * tw, Math.max(1, tw - gap), e.r);
+    } else {                                      // more attempts than pixels: one column per pixel
+      for (let px = 0; px < evs.length * tw; px++) {
+        const a0 = Math.floor(px / tw), a1 = Math.min(evs.length, Math.max(a0 + 1, Math.floor((px + 1) / tw)));
+        const count = {}; let best = evs[a0].r;
+        for (let a = a0; a < a1; a++) { const r = evs[a].r; count[r] = (count[r] || 0) + 1; if (count[r] > count[best]) best = r; }
+        mark(px, 1, count.A ? "A" : best);
+      }
+    }
+    if (mode === S.mode && S.data) {              // playhead: a strip of floor tape
+      const x = Math.max(2, Math.min(W - 2, S.attempt === 0 ? 0 : (S.attempt - 0.5) * tw));
+      g.fillStyle = css("--on-tape"); g.fillRect(x - 2.5, 0, 5, H);
+      g.fillStyle = css("--tape"); g.fillRect(x - 1.5, 0, 3, H);
+    }
+  }
+}
+function stripPick(mode, ev) {
+  if (!S.data) return;
+  const cv = $("rb" + mode), x = ev.clientX - cv.getBoundingClientRect().left;
+  S.mode = mode;
+  setAttempt(x <= 1 ? 0 : Math.ceil(x / stripScale(cv)));
+}
+
+/* ---------- cost chart ---------- */
+function series(mode) {
+  const run = S.data.runs[mode], evs = run.events, key = S.xAxis === "time" ? "t" : "a";
+  const pts = [[0, S.data.initial_cost]];
+  for (const e of run.accepted) pts.push([e[key], e.c]);
+  pts.push([evs.length ? evs[evs.length - 1][key] : 0, pts[pts.length - 1][1]]);
+  return pts;
+}
+function drawChart() {
+  const cv = $("chart"), dpr = window.devicePixelRatio || 1;
+  const W = cv.clientWidth || 330, H = 200;
+  cv.width = W * dpr; cv.height = H * dpr; cv.style.height = H + "px";
+  const g = cv.getContext("2d"); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
+  g.font = "13px Barlow,system-ui,sans-serif"; g.fillStyle = css("--muted");
+  if (!S.data) { g.textAlign = "left"; g.textBaseline = "middle"; g.fillText("The cost lines appear after a run.", 0, H / 2); return; }
+  const all = MODES.map(series);
+  const xMax = Math.max(1e-9, ...all.map(p => p[p.length - 1][0]));
+  const ys = all.flat().map(p => p[1]);
+  let yMin = Math.min(...ys), yMax = Math.max(...ys);
+  if (yMin === yMax) { yMin -= 1; yMax += 1; }
+  const pad = (yMax - yMin) * 0.08; yMin -= pad; yMax += pad;
+  const L = 44, R = 12, T = 8, B = 26;
+  const X = x => L + (x / xMax) * (W - L - R), Y = y => T + (1 - (y - yMin) / (yMax - yMin)) * (H - T - B);
+  g.strokeStyle = css("--joint"); g.lineWidth = 1; g.textAlign = "right"; g.textBaseline = "middle";
+  const raw = (yMax - yMin) / 4, mag = Math.pow(10, Math.floor(Math.log10(raw)));
+  const step = Math.max(1, [1, 2, 5, 10].map(m => m * mag).find(v => v >= raw));
+  for (let y = Math.ceil(yMin / step) * step; y <= yMax; y += step) {
+    g.beginPath(); g.moveTo(L, Y(y)); g.lineTo(W - R, Y(y)); g.stroke();
+    g.fillText(y, L - 8, Y(y));
+  }
+  g.textAlign = "center"; g.textBaseline = "top";
+  for (let j = 0; j <= 4; j++) {
+    const x = xMax * j / 4;
+    g.fillText(S.xAxis === "time" ? x.toFixed(2) : Math.round(x), X(x), H - B + 7);
+  }
+  const style = { BASE: ["--base", [], 3.4], DIST: ["--dist", [7, 5], 2.4], RES: ["--res", [2, 4], 2.4] };
+  all.forEach((pts, j) => {
+    const [c, dash, lw] = style[MODES[j]];
+    g.strokeStyle = css(c); g.lineWidth = lw; g.setLineDash(dash); g.lineCap = "butt"; g.beginPath();
+    g.moveTo(X(pts[0][0]), Y(pts[0][1]));
+    for (let q = 1; q < pts.length; q++) { g.lineTo(X(pts[q][0]), Y(pts[q - 1][1])); g.lineTo(X(pts[q][0]), Y(pts[q][1])); }
+    g.stroke();
+  });
+  g.setLineDash([]);
+  if (S.ev) {
+    const x = X(S.xAxis === "time" ? S.ev.t : S.ev.a);
+    g.fillStyle = css("--on-tape"); g.fillRect(x - 2, T, 4, H - T - B);
+    g.fillStyle = css("--tape"); g.fillRect(x - 1, T, 2, H - T - B);
+  }
+}
+
+/* ---------- results ---------- */
+function renderStats() {
+  const body = $("stats").tBodies[0];
+  if (!S.data) { body.innerHTML = `<tr><td colspan="4">The numbers appear after a run.</td></tr>`; return; }
+  const st = MODES.map(m => S.data.runs[m].stats);
+  const row = (name, f) => `<tr><td>${name}</td>${st.map(s => `<td>${f(s)}</td>`).join("")}</tr>`;
+  const pct = s => (100 * (s.initial_cost - s.final_cost) / s.initial_cost).toFixed(1) + "%";
+  body.innerHTML =
+    row("Final cost", s => `<b>${s.final_cost}</b>`) + row("Saved from the first plan", pct) +
+    row("Attempts", s => s.attempts) +
+    row("Skipped by the distance test", s => s.dist_skips) + row("Rejected by CERTIFY", s => s.certify_rejects) +
+    row("Repairs run", s => s.repairs_run) + row("Repairs that improved", s => s.accepted) +
+    row("Seconds in CERTIFY", s => s.time_certify.toFixed(3)) +
+    row("Seconds in repair", s => s.time_repair.toFixed(3)) + row("Seconds in total", s => s.time_total.toFixed(3));
+}
+
+/* ---------- interaction ---------- */
+function setAttempt(a) { S.attempt = a; syncAttempt(); }
+function jumpChange(dir) {
+  if (!S.data) return;
+  const acc = S.data.runs[S.mode].accepted.map(e => e.a);
+  const t = dir > 0 ? acc.find(a => a > S.attempt) : [...acc].reverse().find(a => a < S.attempt);
+  if (t !== undefined) setAttempt(t); else if (dir < 0) setAttempt(0);
+}
+$("prev").onclick = () => setAttempt(S.attempt - 1);
+$("next").onclick = () => setAttempt(S.attempt + 1);
+$("prevChange").onclick = () => jumpChange(-1);
+$("nextChange").onclick = () => jumpChange(1);
+$("tSlider").oninput = e => { S.t = +e.target.value; draw(); };
+$("allRoutes").onchange = draw;
+for (const m of MODES) {
+  document.querySelector(`.strip button[data-m=${m}]`).onclick = () => { S.mode = m; syncAttempt(); };
+  const cv = $("rb" + m);
+  cv.onpointerdown = e => { cv.setPointerCapture(e.pointerId); stripPick(m, e); };
+  cv.onpointermove = e => { if (e.buttons) stripPick(m, e); };
+  cv.onkeydown = e => {
+    const go = { ArrowLeft: () => setAttempt(S.attempt - 1), ArrowRight: () => setAttempt(S.attempt + 1),
+                 Home: () => setAttempt(0), End: () => setAttempt(eventsOf(m).length),
+                 PageUp: () => jumpChange(-1), PageDown: () => jumpChange(1) }[e.key];
+    if (!go || !S.data) return;
+    e.preventDefault(); S.mode = m; go();
+  };
+}
+$("play").onclick = () => {
+  if (!S.data) return;
+  S.playing = !S.playing;
+  if (S.playing && S.t >= +$("tSlider").max) S.t = 0;
+  $("play").textContent = S.playing ? "Pause" : "Play";
+};
+for (const r of document.getElementsByName("xaxis")) r.onchange = e => { S.xAxis = e.target.value; drawChart(); };
+$("run").onclick = run;
+$("kind").onchange = () => {
+  const bn = $("kind").value === "bottleneck";
+  $("bnFields").hidden = !bn; $("rndFields").hidden = bn;
+  $("placement").value = bn ? "sides" : "random"; refreshMap();
+};
+for (const id of ["room_w", "room_h", "corridor_len", "corridor_width", "width", "height", "obstacle_pct", "map_seed"])
+  $(id).onchange = refreshMap;
+$("edit").onchange = () => { $("editHint").hidden = !$("edit").checked; draw(); };
+$("budget_type").onchange = () => { $("budget_value").value = $("budget_type").value === "time" ? 1 : 300; };
+$("cv").onclick = e => {
+  if (!$("edit").checked || !S.rows) return;
+  const r = $("cv").getBoundingClientRect();
+  const x = Math.floor((e.clientX - r.left) / S.cell), y = Math.floor((e.clientY - r.top) / S.cell);
+  if (y < 0 || y >= S.rows.length || x < 0 || x >= S.rows[0].length) return;
+  const row = S.rows[y];
+  S.rows[y] = row.slice(0, x) + (row[x] === "@" ? "." : "@") + row.slice(x + 1);
+  S.edited = true; S.data = null; resetView(); say("Floor edited. Run the variants to plan on it.");
+};
+
+let lastFrame = 0, autoClock = 0;
+function frame(now) {
+  const dt = Math.min(0.1, (now - lastFrame) / 1000); lastFrame = now;
+  if (S.playing && S.data) {
+    const max = +$("tSlider").max;
+    S.t = Math.min(max, S.t + dt * num("speed"));
+    $("tSlider").value = S.t;
+    if (S.t >= max) { S.playing = false; $("play").textContent = "Play"; }
+    draw();
+  }
+  if ($("auto").checked && S.data) {
+    autoClock += dt;
+    if (autoClock > 0.35) {
+      autoClock = 0;
+      if (S.attempt < events().length) setAttempt(S.attempt + 1); else $("auto").checked = false;
+    }
+  }
+  requestAnimationFrame(frame);
+}
+const redraw = () => { draw(); drawStrips(); drawChart(); };
+window.addEventListener("resize", redraw);
+window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", redraw);
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(redraw);
+refreshMap().then(run);
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

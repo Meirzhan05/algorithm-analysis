@@ -52,13 +52,18 @@ def random_starts_goals(grid: Grid, n: int, seed: int = 0, cells: list[int] | No
     return tuple(rng.sample(cells, n)), tuple(rng.sample(cells, n))
 
 
-def side_to_side(grid: Grid, n: int, seed: int = 0, room_w: int | None = None):
-    """Starts in the left part and goals in the right part (forces traffic)."""
+def side_to_side(grid: Grid, n: int, seed: int = 0, room_w: int | None = None,
+                 cells: list[int] | None = None):
+    """Starts in the left part and goals in the right part (forces traffic).
+
+    If ``cells`` is given, only those cells may be used (for example one
+    connected component).
+    """
     rng = random.Random(seed)
     room_w = room_w or grid.width // 3
-    left = [v for v in range(grid.num_cells) if grid.is_free(v) and grid.xy(v)[0] < room_w]
-    right = [v for v in range(grid.num_cells)
-             if grid.is_free(v) and grid.xy(v)[0] >= grid.width - room_w]
+    pool = cells if cells is not None else [v for v in range(grid.num_cells) if grid.is_free(v)]
+    left = [v for v in pool if grid.xy(v)[0] < room_w]
+    right = [v for v in pool if grid.xy(v)[0] >= grid.width - room_w]
     if len(left) < n or len(right) < n:
-        raise ValueError("rooms too small for that many robots")
+        raise ValueError("not enough free cells on each side for that many robots")
     return tuple(rng.sample(left, n)), tuple(rng.sample(right, n))
