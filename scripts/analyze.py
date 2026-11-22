@@ -152,6 +152,7 @@ def load_runs(paths: list[Path]) -> tuple[dict, list[int], list[str]]:
                 }
                 for col in COUNT_FIELDS:
                     row[col] = float(rec[col])
+                row["lower_bound"] = to_float(rec.get("lower_bound"))
                 for col, pct in pct_cols.items():
                     value = to_float(rec[col])
                     if value is not None:
@@ -289,13 +290,25 @@ def config_summary_rows(by_variant: dict) -> list[list]:
             f1(statistics.fmean(r["attempts"] for r in rs)),
             f1(100 * removed / attempts) if attempts else "-",
             f1(100 * sum(r["t_certify"] for r in rs) / t_total) if t_total else "-",
+            bound_ratio(rs, "initial"), bound_ratio(rs, "final"),
         ])
     return rows
 
 
+def bound_ratio(rs: list[dict], col: str) -> str:
+    """Mean of cost / lower bound over the runs that have a positive lower bound."""
+    vals = [r[col] / r["lower_bound"] for r in rs if r.get("lower_bound")]
+    return f"{statistics.fmean(vals):.3f}" if vals else "-"
+
+
+def setting_label(cong: int) -> str:
+    """Benchmark maps have no congestion value (stored as 0), so they get no label."""
+    return f"corridor width {cong}" if cong else ""
+
+
 def cell_label(key: tuple, multi_map: bool) -> str:
     map_, cong, n, k = key
-    text = f"congestion {cong}, n = {n}, k = {k}"
+    text = ", ".join(x for x in (setting_label(cong), f"n = {n}", f"k = {k}") if x)
     return f"{map_}: {text}" if multi_map else text
 
 
@@ -388,7 +401,7 @@ def make_figures(runs: dict, pairs: list[dict], pcts: list[int], boot: int, seed
             for k in sorted({key[4] for key in sub}):
                 fig, axes = plt.subplots(
                     len(congs), len(ns), sharex=True, sharey=True, squeeze=False,
-                    figsize=(3.6 * len(ns) + 1.0, 2.8 * len(congs) + 1.0))
+                    figsize=(max(3.6 * len(ns) + 1.0, 6.4), 2.8 * len(congs) + 1.2))
                 for r, cong in enumerate(congs):
                     for c, n in enumerate(ns):
                         ax = axes[r][c]
@@ -409,7 +422,8 @@ def make_figures(runs: dict, pairs: list[dict], pcts: list[int], boot: int, seed
                         if not have:
                             ax.text(0.5, 0.5, "no data", ha="center", va="center",
                                     transform=ax.transAxes, color="#888888")
-                        ax.set_title(f"congestion {cong}, n = {n}", fontsize=9)
+                        ax.set_title(", ".join(x for x in (setting_label(cong), f"n = {n}") if x),
+                                     fontsize=9)
                         ax.grid(alpha=0.3)
                         if r == len(congs) - 1:
                             ax.set_xlabel("Time (% of budget)")
@@ -421,9 +435,9 @@ def make_figures(runs: dict, pairs: list[dict], pcts: list[int], boot: int, seed
                         if ax.get_legend_handles_labels()[0]:
                             handles, labels = ax.get_legend_handles_labels()
                 fig.suptitle(f"Mean cost over time relative to the first plan, k = {k}"
-                             + (f" ({map_})" if suffix else ""))
+                             + (f"\n{map_}" if suffix else ""), fontsize=11)
                 fig.legend(handles, labels, loc="lower center", ncol=len(labels), frameon=False)
-                fig.tight_layout(rect=(0, 0.06, 1, 0.95))
+                fig.tight_layout(rect=(0, 0.06, 1, 0.97))
                 name = f"cost_over_time_k{k}{suffix}.png"
                 fig.savefig(out_dir / name, dpi=130)
                 plt.close(fig)
@@ -434,7 +448,7 @@ def make_figures(runs: dict, pairs: list[dict], pcts: list[int], boot: int, seed
         pvars = [v for v in variants if v != BASE and any(p["variant"] == v for p in sub_pairs)]
         if pvars:
             fig, axes = plt.subplots(1, len(congs), sharey=True, squeeze=False,
-                                     figsize=(3.8 * len(congs) + 1.0, 3.8))
+                                     figsize=(max(3.8 * len(congs) + 1.0, 6.4), 4.2))
             width = 0.12 * (min(ns[i + 1] - ns[i] for i in range(len(ns) - 1))
                             if len(ns) > 1 else ns[0])
             for c, cong in enumerate(congs):
@@ -456,7 +470,8 @@ def make_figures(runs: dict, pairs: list[dict], pcts: list[int], boot: int, seed
                         ax.errorbar(xs, ys, yerr=[lo, hi], label=v, capsize=3, linewidth=1.6,
                                     markersize=5, **styles[v])
                 ax.set_xticks(ns)
-                ax.set_title(f"congestion {cong}", fontsize=10)
+                if setting_label(cong):
+                    ax.set_title(setting_label(cong), fontsize=10)
                 ax.set_xlabel("Number of robots (n)")
                 ax.grid(alpha=0.3)
                 if c == 0:
@@ -464,10 +479,10 @@ def make_figures(runs: dict, pairs: list[dict], pcts: list[int], boot: int, seed
                                   "(BASE minus variant; positive = variant better)")
             handles, labels = axes[0][0].get_legend_handles_labels()
             fig.suptitle("Final cost compared with BASE, with 95% bootstrap intervals"
-                         + (f" ({map_})" if suffix else ""))
+                         + (f"\n{map_}" if suffix else ""), fontsize=11)
             fig.legend(handles, labels, loc="lower center", ncol=max(1, len(labels)),
                        frameon=False)
-            fig.tight_layout(rect=(0, 0.08, 1, 0.93))
+            fig.tight_layout(rect=(0, 0.08, 1, 0.97))
             name = f"paired_diff_vs_n{suffix}.png"
             fig.savefig(out_dir / name, dpi=130)
             plt.close(fig)
@@ -531,7 +546,8 @@ def main(argv: list[str] | None = None) -> int:
               "Lower cost is better, so a **positive difference means the variant is better "
               "than BASE**. A win is a pair with positive difference.\n")
     md.append(f"One instance is (map, congestion, n, seed); pairs match the same instance and "
-              f"the same k. Congestion is the corridor width (smaller = more congested). "
+              f"the same k. Congestion is the corridor width (smaller = more congested); "
+              f"benchmark maps have none. "
               f"{ci_note}.\n")
     if notes:
         md.append("**Data notes**\n")
@@ -543,14 +559,31 @@ def main(argv: list[str] | None = None) -> int:
     md.append("Columns: runs; mean cost reduction from the first plan (%); mean number of repair "
               "attempts per run; share of attempts removed by screening (DIST skips plus CERTIFY "
               "rejects, as % of all attempts, summed over runs); share of total run time spent "
-              "in CERTIFY (%, summed over runs).\n")
+              "in CERTIFY (%, summed over runs); mean first-plan cost and mean final cost divided "
+              "by the lower bound (sum of the robots' shortest distances with other robots "
+              "ignored; 1.000 = optimal; '-' if the file has no lower_bound column).\n")
     groups = group_runs(runs, lambda m, c, n, k: (m, c, n, k))
     for key in sorted(groups):
         md.append(f"### {cell_label(key, multi_map)}\n")
         md.append(md_table(
             ["variant", "runs", "mean cost reduction %", "mean attempts",
-             "attempts removed by screening %", "time in CERTIFY %"],
+             "attempts removed by screening %", "time in CERTIFY %",
+             "first plan / lower bound", "final / lower bound"],
             config_summary_rows(groups[key])))
+        md.append("")
+
+    # ---- 1b. cost relative to the lower bound, pooled over k and seeds
+    if any(r.get("lower_bound") for r in runs.values()):
+        md.append("## 1b. Final cost divided by the lower bound\n")
+        md.append("Mean over all runs of that row (all k and seeds). 1.000 = optimal. This is the "
+                  "quality measure that MAPF papers report.\n")
+        pooled = group_runs(runs, lambda m, c, n, k: (m, c, n))
+        table = []
+        for key in sorted(pooled):
+            any_rs = [r for rs in pooled[key].values() for r in rs]
+            table.append([key[0], key[1] or "-", key[2], bound_ratio(any_rs, "initial")]
+                         + [bound_ratio(pooled[key].get(v, []), "final") for v in variants])
+        md.append(md_table(["map", "congestion", "n", "first plan"] + variants, table))
         md.append("")
 
     # ---- 2. paired final cost

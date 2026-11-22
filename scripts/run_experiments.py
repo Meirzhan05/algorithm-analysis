@@ -5,6 +5,10 @@ the runner builds one instance and one initial plan P0, then runs each variant
 on it with the same seed and the same time budget. Every final plan is checked
 by the independent validator. One CSV row is written per run.
 
+The column ``lower_bound`` is the sum of the robots' shortest distances with
+the other robots ignored. Final cost divided by it is the quality measure that
+papers report (1.0 = optimal).
+
 The column ``initial_method`` says how P0 was built (see ``--initial``). To
 compare different robot counts fairly, use one method for all of them, for
 example ``--initial pibt``.
@@ -52,6 +56,14 @@ def cost_at(trace: list[tuple[float, int]], t: float) -> int:
             break
         cost = c
     return cost
+
+
+def lower_bound(inst) -> int:
+    """Sum over robots of the shortest distance from start to goal, other robots ignored.
+
+    No valid plan can cost less. Papers report cost divided by this bound.
+    """
+    return sum(int(inst.grid.bfs_distances(g)[s]) for s, g in zip(inst.starts, inst.goals))
 
 
 def map_settings(args) -> list[tuple[str, str, dict, dict]]:
@@ -124,7 +136,7 @@ def main() -> None:
         "map", "congestion", "n", "k", "certify_limit", "seed", "mode", "time_budget",
         "initial_method", "initial", "final", *cost_cols, "attempts", "dist_skips", "certify_rejects",
         "certify_unknown", "repairs_run", "repairs_failed", "repairs_not_better", "accepted",
-        "exp_certify", "exp_repair", "t_certify", "t_repair", "t_total",
+        "exp_certify", "exp_repair", "t_certify", "t_repair", "t_total", "lower_bound",
     ]
     rows: list[dict] = []
     args.out.parent.mkdir(parents=True, exist_ok=True)
@@ -149,6 +161,7 @@ def main() -> None:
                         print(f"{label} {congestion} n={n} seed={seed}: no initial plan, skipped")
                         continue
                     p0, method = first
+                    bound = lower_bound(inst)
                     for k in args.k:
                         if k > n:
                             continue
@@ -178,6 +191,7 @@ def main() -> None:
                                     t_certify=round(s.time_certify, 4),
                                     t_repair=round(s.time_repair, 4),
                                     t_total=round(s.time_total, 4),
+                                    lower_bound=bound,
                                 )
                                 for col, frac in zip(cost_cols, fractions):
                                     row[col] = cost_at(s.cost_trace, frac * args.time)
