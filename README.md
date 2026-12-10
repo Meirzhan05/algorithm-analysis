@@ -170,5 +170,3 @@ Experiment results go to `results/` and benchmark maps to `maps/`. Git ignores b
    backtracking for iterative multi-agent path finding. *Artificial Intelligence*, 310, 103752.
 4. Shen, B., et al. (2023). Tracking Progress in Multi-Agent Path Finding.
    [tracker.pathfinding.ai](https://tracker.pathfinding.ai)
-5. Stern, R., et al. (2019). Multi-Agent Pathfinding: Definitions, Variants, and Benchmarks.
-   *SoCS*. [Moving AI MAPF benchmarks](https://movingai.com/benchmarks/mapf/index.html)
