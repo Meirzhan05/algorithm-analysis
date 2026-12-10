@@ -51,17 +51,21 @@ the tools try prioritized planning first and then PIBT.
 ## Results
 
 All runs: 5 seconds per run, 20 seeds, PIBT first plans, `k` = 2 and 4, `CERTIFY` limit 8000.
-**Removed** is the share of attempts that screening skipped. **W–T–L** counts wins, ties and
-losses in final cost against `BASE` on the same instance and `k`.
+**Removed** is the share of a run's attempts that screening skipped. **Ratio** is the number of
+attempts of `RES` divided by that of `BASE` on the same instance. Both are averaged over runs.
+**W–T–L** counts wins, ties and losses in final cost against `BASE` on the same instance and `k`.
 
-**Moving AI benchmark maps** (1,218 runs):
+| Map | Robots | Runs | `BASE` cost reduction | `DIST` removed · W–T–L | `RES` removed · ratio · W–T–L |
+|---|---|---|---|---|---|
+| two-room (widths 1–3) | 20–32 | 1,440 | 24.4% | 3.3% · 33–418–29 | 65.4% · 1.35 · 159–286–35 |
+| random-32-32-20 | 40–80 | 342 | 12.4% | 33.5% · 68–44–2 | 93.8% · 2.21 · 83–31–0 |
+| room-32-32-4 | 30–90 | 354 | 11.5% | 11.4% · 22–86–10 | 85.5% · 1.34 · 59–56–3 |
+| maze-32-32-2 | 20–60 | 312 | 10.3% | 9.8% · 16–77–11 | 68.2% · 1.20 · 10–64–30 |
+| warehouse-10-20-10-2-1 | 20–40 | 210 | 7.8% | 83.8% · 12–58–0 | 90.6% · – · 9–61–0 |
 
-| Map | Robots | `BASE` cost reduction | `DIST` removed · W–T–L | `RES` removed · W–T–L |
-|---|---|---|---|---|
-| random-32-32-20 | 40–80 | 12.4% | 54% · 68–44–2 | 97% · 83–31–0 |
-| room-32-32-4 | 30–90 | 11.5% | 26% · 22–86–10 | 91% · 59–56–3 |
-| maze-32-32-2 | 20–60 | 10.3% | 25% · 16–77–11 | 86% · 10–64–30 |
-| warehouse-10-20-10-2-1 | 20–40 | 7.8% | – · 12–58–0 | – · 9–61–0 |
+The warehouse instances were too easy: every robot soon reached a shortest route, after which
+the screening variants skipped every group at once, so their attempts ratio there is not
+meaningful.
 
 Main findings:
 
